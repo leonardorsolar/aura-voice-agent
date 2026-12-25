@@ -8,8 +8,10 @@
   body {
     margin: 0;
     height: 100vh;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: system-ui, sans-serif;
     background: #fff;
   }
   canvas {
@@ -19,10 +21,34 @@
     -webkit-mask-image: radial-gradient(circle, black 50%, transparent 70%);
     mask-image: radial-gradient(circle, black 50%, transparent 70%);
   }
+  canvas { flex-shrink: 0; margin-top: 16px; }
+  #mensagens {
+    flex: 1;
+    width: min(600px, 100% - 32px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 0;
+  }
+  .user { align-self: flex-end; background: #f2f2f2; border-radius: 20px; padding: 8px 16px; max-width: 75%; }
+  .assistant { align-self: flex-start; max-width: 85%; }
+  .erro { align-self: center; color: #b91c1c; font-size: 14px; }
+  form { display: flex; gap: 8px; width: min(600px, 100% - 32px); padding-bottom: 24px; }
+  input { flex: 1; font: inherit; padding: 10px 16px; border: 1px solid #ccc; border-radius: 24px; }
+  button { font: inherit; padding: 10px 20px; border: 0; border-radius: 24px; background: #111; color: #fff; }
+  button:disabled { opacity: 0.4; }
 </style>
 </head>
 <body>
 <canvas id="aura" width="176" height="176"></canvas>
+
+<!-- Novo no passo 8: a conversa. -->
+<div id="mensagens" aria-live="polite"></div>
+<form id="formulario">
+  <input id="texto" placeholder="Escreva sua mensagem" autocomplete="off" maxlength="2000" required>
+  <button id="enviar">Enviar</button>
+</form>
 
 <!-- Vertex shader: só posiciona os 4 cantos do retângulo. -->
 <script id="vertex" type="x-shader/x-vertex">
@@ -225,6 +251,62 @@ function quadro(agora) {
   requestAnimationFrame(quadro);
 }
 requestAnimationFrame(quadro);
+</script>
+
+<script>
+// Novo no passo 8: conversa por texto. A aura acima continua igual.
+const historico = []; // a "memória": vai inteira a cada mensagem
+const mensagens = document.getElementById("mensagens");
+const formulario = document.getElementById("formulario");
+const campo = document.getElementById("texto");
+const botao = document.getElementById("enviar");
+
+function mostrar(classe, texto) {
+  const item = document.createElement("div");
+  item.className = classe;
+  item.textContent = texto; // textContent: o texto nunca é lido como HTML
+  mensagens.appendChild(item);
+  mensagens.scrollTop = mensagens.scrollHeight;
+  return item;
+}
+
+async function enviar(texto) {
+  historico.push({ role: "user", content: texto });
+  mostrar("user", texto);
+  const espera = mostrar("assistant", "…");
+  botao.disabled = true;
+
+  try {
+    const r = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ historico: historico.slice(-20) }),
+    });
+    const dados = await r.json();
+    if (!r.ok) throw new Error(dados.erro);
+    historico.push({ role: "assistant", content: dados.resposta });
+    espera.textContent = dados.resposta;
+  } catch (erro) {
+    historico.pop(); // a mensagem não foi respondida: sai do histórico
+    espera.className = "erro";
+    espera.textContent = erro instanceof TypeError
+      ? "Sem conexão com o servidor. Ele está rodando?"
+      : erro.message;
+  } finally {
+    botao.disabled = false;
+    mensagens.scrollTop = mensagens.scrollHeight;
+    campo.focus();
+  }
+}
+
+formulario.addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  const texto = campo.value.trim();
+  if (!texto || botao.disabled) return;
+  campo.value = "";
+  enviar(texto);
+});
+campo.focus();
 </script>
 </body>
 </html>
