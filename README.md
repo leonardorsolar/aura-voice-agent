@@ -56,6 +56,42 @@ http://localhost:8000/08-chat-texto.html.
 **5. Para desligar:** `Ctrl+C` no terminal. Depois de mudar o `.env` ou o `servidor.py`, desligue e
 ligue de novo.
 
+## Como usar a tela de ligação
+
+A tela de ligação ([src/call.html](src/call.html)) usa outro servidor, o
+[src/servidor_riley.py](src/servidor_riley.py). Nela, quem atende é a recepcionista da clínica
+fictícia Juniper Health. O `.env` é o mesmo dos passos acima.
+
+**1. Ligue o servidor da recepcionista**, na pasta do projeto:
+
+```bash
+python3 src/servidor_riley.py
+```
+
+**2. Abra no Chrome:** http://localhost:8001
+
+Ele usa a porta 8001, então pode rodar junto com o `servidor.py` (porta 8000), cada um em um
+terminal. Para desligar, `Ctrl+C`.
+
+**3. Faça a ligação:**
+
+1. Escolha a **voz do atendimento**. O nome da voz vira o nome de quem atende.
+2. Clique em **Ligar pelo navegador**. Ela cumprimenta em voz alta.
+3. Espere aparecer **Pode falar**, permita o microfone e fale. A pausa envia a frase.
+4. Ela responde e o microfone reabre sozinho, como em uma ligação.
+
+| Botão | O que faz |
+|---|---|
+| Aura pequena | abre o microfone de novo, depois de um erro ou de muito silêncio |
+| Seta circular | reinicia a chamada e apaga a conversa |
+| X | encerra a chamada |
+
+Depois de três silêncios seguidos ela para de ouvir: toque na aura pequena. Não dá para interromper
+a fala dela. O campo para digitar só aparece quando o microfone não pode ser usado.
+
+Ela não tem acesso a agenda nem a cadastros, então não marca nem cancela consultas. O botão
+**Receber uma ligação** é só demonstração: nenhum SMS é enviado.
+
 ## Como testar
 
 | Faça | Deve acontecer |
