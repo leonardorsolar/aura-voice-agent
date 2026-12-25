@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recepcionista médica</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    font-family: "Public Sans", system-ui, sans-serif;
+    background: #0a0a0a;
+    color: #d4d4d4;
+  }
+  main { width: min(515px, 100%); }
+  header { display: flex; align-items: center; gap: 24px; }
+  .avatar {
+    flex-shrink: 0;
+    width: 120px;
+    height: 120px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid #222;
+    border-radius: 16px;
+    background: linear-gradient(145deg, #141414, #0a0a0a);
+  }
+  canvas { width: 132px; height: 132px; }
+  .nome { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  h1 { margin: 0; font-size: 24px; font-weight: 500; }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid #16401f;
+    border-radius: 4px;
+    background: #0b1a0e;
+    color: #6ee07a;
+    font: 600 11px ui-monospace, Menlo, monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .status::before { content: ""; width: 7px; height: 7px; background: currentColor; }
+  p { margin: 8px 0 0; font-size: 15px; color: #909090; }
+  .acoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  button {
+    flex: 1 1 220px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: 44px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font: 500 14px "Public Sans", system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .principal { background: #66d1f5; color: #06151c; }
+  .secundario { background: #141414; border-color: #1f1f1f; color: #d4d4d4; }
+  .principal:hover { background: #82daf7; }
+  .secundario:hover { background: #1c1c1c; }
+  button:focus-visible { outline: 2px solid #66d1f5; outline-offset: 2px; }
+  label { display: block; margin-top: 24px; font-size: 13px; color: #909090; }
+  select {
+    width: 100%;
+    height: 44px;
+    margin-top: 8px;
+    padding: 0 12px;
+    border: 1px solid #262626;
+    border-radius: 6px;
+    background: #141414;
+    color: #d4d4d4;
+    font: inherit;
+    font-size: 14px;
+  }
+  label + .acoes, select + .acoes { margin-top: 16px; }
+  svg { width: 16px; height: 16px; fill: currentColor; }
+  [hidden] { display: none !important; }
+  /* Tela da chamada. */
+  #chamada {
+    display: flex;
+    flex-direction: column;
+    width: min(600px, 100%);
+    height: min(640px, 100vh - 32px);
+    border: 1px solid #1f1f1f;
+    border-radius: 16px;
+    background: linear-gradient(200deg, #121212, #0a0a0a 45%);
+  }
+  .topo { display: flex; align-items: center; gap: 12px; padding: 16px; }
+  .mini {
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    background: none;
+    width: 42px;
+    height: 42px;
+    border: 1px solid #222;
+    border-radius: 8px;
+  }
+  #mini { width: 40px; height: 40px; }
+  .topo .nome { gap: 8px; }
+  h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .topo p { margin: 2px 0 0; font-size: 12px; color: #666; }
+  time { margin-left: auto; font: 13px ui-monospace, Menlo, monospace; color: #909090; }
+  .icone {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    background: #1a1a1a;
+    border-color: #262626;
+    color: #d4d4d4;
+  }
+  .icone svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .icone + .icone { margin-left: -6px; }
+  .conversa { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 32px; padding: 40px 24px; }
+  .conversa div { max-width: 88%; padding: 10px 16px; border-radius: 16px; font-size: 14px; line-height: 1.6; }
+  .assistant { align-self: flex-start; background: #141414; color: #b4b4b4; }
+  .conversa div { flex-shrink: 0; }
+  .conversa .erro { align-self: center; color: #f87171; text-align: center; }
+  form { display: flex; gap: 8px; padding: 0 16px 16px; }
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 14px;
+    border: 1px solid #262626;
+    border-radius: 8px;
+    background: #111;
+    color: #fff;
+    font: inherit;
+    font-size: 14px;
+  }
+  form button { flex: none; padding: 0 16px; }
+  .user { align-self: flex-end; background: #000; border: 1px solid #1f1f1f; color: #fff; }
+  /* Tela "Receber uma ligação". */
+  #telefone {
+    width: min(600px, 100%);
+    padding: 16px 36px 24px;
+    border: 1px solid #1f1f1f;
+    border-radius: 24px;
+    background: linear-gradient(200deg, #121212, #0a0a0a 45%);
+  }
+  .cabecalho { position: relative; text-align: center; margin: 0 -20px; }
+  .cabecalho h2 { line-height: 28px; }
+  .cabecalho .icone { position: absolute; top: 0; right: 0; }
+  .passos { display: flex; justify-content: center; gap: 6px; margin-top: 6px; }
+  .passos span { width: 4px; height: 4px; border-radius: 50%; background: #333; }
+  .passos span:first-child { background: #66d1f5; }
+  #telefone h3 { margin: 56px 0 0; font-size: 24px; font-weight: 500; }
+  #form-telefone { flex-wrap: wrap; gap: 12px 6px; margin-top: 28px; padding: 0; }
+  #form-telefone select { width: 118px; height: 44px; margin: 0; }
+  #form-telefone input { height: 44px; }
+  #form-telefone input:focus { outline: 2px solid #66d1f5; outline-offset: 1px; }
+  #form-telefone button { flex: 1 0 100%; height: 44px; }
+  #telefone .nota { font-size: 12px; color: #666; }
+  #telefone .aviso { color: #f8b04c; }
+  /* Aparece só quando o microfone já está captando. */
+  .pode-falar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 56px;
+    flex: none;
+    color: #6ee07a;
+    font-size: 13px;
+  }
+  .pode-falar span {
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  .pode-falar.ativo span { display: inline-flex; }
+  .pode-falar svg {
+    width: 32px;
+    height: 32px;
+    padding: 7px;
+    border: 1px solid #2f7a3d;
+    border-radius: 50%;
+    background: #0b1a0e;
+  }
+</style>
+</head>
+<body>
+<main id="inicio">
+  <header>
+    <div class="avatar"><canvas id="aura" aria-hidden="true"></canvas></div>
+    <div>
+      <div class="nome">
+        <h1 class="nome-voz">Atendente</h1>
+        <span class="status">Online</span>
+      </div>
+      <p>Recepcionista médica · Disponível 24 horas</p>
+    </div>
+  </header>
+
+  <label for="voz">Voz do atendimento</label>
+  <select id="voz"></select>
+
+  <div class="acoes">
+    <button type="button" class="principal" id="ligar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.3.2 2.5.57 3.6a1 1 0 0 1-.25 1z"/></svg>
+      Ligar pelo navegador
+    </button>
+    <button type="button" class="secundario" id="receber">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25c1.1.37 2.3.57 3.6.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.3.2 2.5.57 3.6a1 1 0 0 1-.25 1z"/><path d="M14 11V4h2v3.6L20.6 3 22 4.4 17.4 9H21v2z"/></svg>
+      Receber uma ligação
+    </button>
+  </div>
+</main>
+
+<!-- Só layout: enviar SMS e ligar para um telefone exigem um serviço de telefonia. -->
+<section id="telefone" aria-labelledby="titulo-telefone" hidden>
+  <div class="cabecalho">
+    <h2 id="titulo-telefone">Receber uma ligação</h2>
+    <div class="passos" aria-hidden="true"><span></span><span></span></div>
+    <button type="button" class="icone" id="fechar-telefone" aria-label="Fechar" title="Fechar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <h3>Digite seu número de telefone</h3>
+  <p>Vamos enviar um código de uso único por SMS.</p>
+  <form id="form-telefone">
+    <select aria-label="Código do país">
+      <option>🇧🇷 +55</option>
+      <option>🇵🇹 +351</option>
+      <option>🇺🇸 +1</option>
+    </select>
+    <input type="tel" id="numero" placeholder="Número de telefone" aria-label="Número de telefone" autocomplete="tel-national" inputmode="tel" required>
+    <button class="principal">Enviar código</button>
+  </form>
+  <p class="nota">Podem ser cobradas tarifas normais de mensagem e de dados.</p>
+  <p class="nota aviso" id="aviso-telefone" role="status"></p>
+</section>
+
+<section id="chamada" aria-label="Chamada" hidden>
+  <div class="topo">
+    <button type="button" class="mini" id="falar" aria-label="Falar" title="Toque para falar"><canvas id="mini" aria-hidden="true"></canvas></button>
+    <div>
+      <div class="nome">
+        <h2 class="nome-voz">Atendente</h2>
+        <span class="status">Conectado</span>
+      </div>
+      <p>Recepcionista médica<span id="situacao"></span></p>
+    </div>
+    <time id="relogio">00:00</time>
+    <button type="button" class="icone" id="reiniciar" aria-label="Reiniciar chamada" title="Reiniciar chamada">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>
+    </button>
+    <button type="button" class="icone" id="encerrar" aria-label="Encerrar chamada" title="Encerrar chamada">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="conversa" id="conversa" aria-live="polite"></div>
+  <div class="pode-falar" id="pode-falar" role="status">
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3.5 21a8.5 8.5 0 0 1 17 0z"/></svg>Pode falar</span>
+  </div>
+  <!-- Só aparece quando o microfone não pode ser usado. -->
+  <form id="formulario" hidden>
+    <input id="texto" placeholder="Escreva sua mensagem" aria-label="Sua mensagem" autocomplete="off" maxlength="2000" required>
+    <button class="principal">Enviar</button>
+  </form>
+</section>
+
+<!-- Vertex shader: só posiciona os 4 cantos do retângulo. -->
+<script id="vertex" type="x-shader/x-vertex">
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+</script>
+
+<!-- Fragment shader: roda uma vez para cada pixel e decide a cor dele. -->
+<script id="fragment" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 iResolution;
+uniform vec3 uColor;
+uniform float uScale;
+uniform float uPhase;
+uniform float uAmplitude;
+uniform float uFrequency;
+uniform float uVariance;
+
+// Entorta a posição com 4 camadas de seno. "it" desloca as ondas (cada cópia usa um valor).
+vec2 turb(vec2 pos, float it) {
+  mat2 rotation = mat2(0.6, -0.25, 0.25, 0.9);
+  mat2 layerRotation = mat2(0.6, -0.8, 0.8, 0.6);
+  float frequency = mix(2.0, 15.0, uFrequency);
+  float amplitude = uAmplitude;
+  float animTime = uPhase * 0.05;
+
+  for (int i = 0; i < 4; i++) {
+    vec2 wave = sin(frequency * (pos * rotation) + float(i) * animTime + it);
+    pos += (amplitude / frequency) * rotation[0] * wave;
+    rotation *= layerRotation;                              // gira a próxima camada
+    amplitude *= mix(1.0, max(wave.x, wave.y), uVariance);  // varia a força
+    frequency *= 1.4;                                       // mais detalhe
+  }
+  return pos;
+}
+
+const float TAU = 6.283185;
+const float ITERATIONS = 36.0;
+uniform float uBlur;
+uniform float uSmoothing;
+uniform float uSpacing;
+uniform float uColorShift;
+uniform float uMix;
+
+// Ruído mínimo, para o degradê não formar faixas.
+vec2 randFibo(vec2 p) {
+  p = fract(p * vec2(443.897, 441.423));
+  p += dot(p, p.yx + 19.19);
+  return fract((p.xx + p.yx) * p.xy);
+}
+
+vec3 rgb2hsv(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+vec3 hsv2rgb(vec3 c) {
+  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+// Desenha o anel 36 vezes e devolve a média (um valor negativo: quanto de cor há no pixel).
+vec3 camadas(vec2 pos) {
+  vec3 pp = vec3(0.0);
+  vec2 prevPos = turb(pos, -1.0 / ITERATIONS);
+  float spacing = mix(1.0, TAU, uSpacing);
+
+  for (float i = 1.0; i < ITERATIONS + 1.0; i++) {
+    float iter = i / ITERATIONS;
+    vec2 st = turb(pos, iter * spacing);
+    float d = abs(length(st) - uScale);
+
+    // Se a cópia andou muito desde a anterior, desfoca mais.
+    float pd = distance(st, prevPos);
+    prevPos = st;
+    float dynamicBlur = exp2(pd * 2.0 * 1.4426950408889634) - 1.0;
+    float ds = smoothstep(0.0, uBlur * 0.05 + max(dynamicBlur * uSmoothing, 0.001), d);
+
+    // Muda um pouco o tom a cada camada.
+    vec3 hsv = rgb2hsv(uColor);
+    hsv.x = fract(hsv.x + (1.0 - iter) * uColorShift * 0.3);
+
+    pp += (ds - 1.0) * hsv2rgb(hsv);
+  }
+  return pp / ITERATIONS;
+}
+
+void main() {
+  vec2 pos = gl_FragCoord.xy / iResolution.xy - 0.5;
+  vec3 color = -camadas(pos);
+  color += (randFibo(gl_FragCoord.xy).x - 0.5) / 255.0;
+
+  // Comprime só o brilho, para não mudar o tom.
+  float brightness = length(color);
+  vec3 direction = brightness > 0.0 ? color / brightness : color;
+  float mapped = (brightness * 2.0) / (1.0 + brightness * 2.0);
+  color = direction * mapped;
+
+  // Mais saturação, porque o branco por trás desbota a cor.
+  float gray = dot(color, vec3(0.2, 0.5, 0.1));
+  color = clamp(mix(vec3(gray), color, 3.0), 0.0, 1.0);
+
+  float alpha = mapped * 1.5;                              // transparência
+  float fade = mix(0.5, 1.0, smoothstep(0.5, 1.0, uMix));  // uMix < 1 clareia a aura
+  gl_FragColor = vec4(color * fade, alpha * fade);
+}
+</script>
+
+<script>
+// A aura em repouso: o mesmo shader do index.html, sem os outros estados.
+const canvas = document.getElementById("aura");
+const gl = canvas.getContext("webgl");
+
+function compilar(tipo, id) {
+  const shader = gl.createShader(tipo);
+  gl.shaderSource(shader, document.getElementById(id).textContent);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.error("Erro no shader " + id + ": " + gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+const programa = gl.createProgram();
+gl.attachShader(programa, compilar(gl.VERTEX_SHADER, "vertex"));
+gl.attachShader(programa, compilar(gl.FRAGMENT_SHADER, "fragment"));
+gl.linkProgram(programa);
+gl.useProgram(programa);
+
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([1, 1, -1, 1, 1, -1, -1, -1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(programa, "aPos");
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+canvas.width = canvas.height = Math.round(132 * Math.min(window.devicePixelRatio || 1, 2));
+gl.viewport(0, 0, canvas.width, canvas.height);
+
+const uniform = (nome) => gl.getUniformLocation(programa, nome);
+gl.uniform2f(uniform("iResolution"), canvas.width, canvas.height);
+gl.uniform3f(uniform("uColor"), 0x4a / 255, 0xa8 / 255, 0xe8 / 255); // #4AA8E8
+const valores = {
+  uScale: 0.27, uAmplitude: 0.9, uFrequency: 0.4, uVariance: 0.1,
+  uBlur: 0.2, uSmoothing: 1.0, uSpacing: 0.5, uColorShift: 0.05, uMix: 1.2,
+};
+for (const nome in valores) gl.uniform1f(uniform(nome), valores[nome]);
+
+const mini = document.getElementById("mini");
+mini.width = mini.height = canvas.width;
+const contextoMini = mini.getContext("2d");
+
+// Cada estado é um conjunto de números para o mesmo shader.
+const ESTADOS = {
+  repouso:  { velocidade: 8,  escala: 0.27, amplitude: 0.9,  frequencia: 0.4,  brilho: 1.2 },
+  ouvindo:  { velocidade: 20, escala: 0.30, amplitude: 1.0,  frequencia: 0.7,  brilho: 1.7 },
+  pensando: { velocidade: 30, escala: 0.30, amplitude: 0.5,  frequencia: 1.0,  brilho: 1.4 },
+  falando:  { velocidade: 70, escala: 0.30, amplitude: 0.75, frequencia: 1.25, brilho: 1.5 },
+};
+const atual = { ...ESTADOS.repouso };
+let estado = "repouso";
+
+const uPhase = uniform("uPhase");
+const uScale = uniform("uScale");
+const uAmplitude = uniform("uAmplitude");
+const uFrequency = uniform("uFrequency");
+const uMix = uniform("uMix");
+const menosMovimento = window.matchMedia("(prefers-reduced-motion: reduce)");
+let fase = 0;
+let antes = performance.now();
+
+function quadro(agora) {
+  const dt = Math.min((agora - antes) / 1000, 0.1);
+  antes = agora;
+  const passo = 1 - Math.exp(-dt / 0.3); // transição suave entre estados
+  for (const nome in atual) atual[nome] += (ESTADOS[estado][nome] - atual[nome]) * passo;
+  fase += atual.velocidade * (menosMovimento.matches ? 0.05 : 1) * dt;
+  gl.uniform1f(uScale, atual.escala);
+  gl.uniform1f(uAmplitude, atual.amplitude);
+  gl.uniform1f(uFrequency, atual.frequencia);
+  gl.uniform1f(uMix, atual.brilho);
+  gl.uniform1f(uPhase, fase);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  // A aura pequena da chamada é uma cópia reduzida da grande.
+  contextoMini.clearRect(0, 0, mini.width, mini.height);
+  contextoMini.drawImage(canvas, 0, 0, mini.width, mini.height);
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+// A ligação: saudação, microfone, /chat e voz, em sequência.
+const inicio = document.getElementById("inicio");
+const chamada = document.getElementById("chamada");
+const relogio = document.getElementById("relogio");
+const conversa = document.getElementById("conversa");
+const situacao = document.getElementById("situacao");
+const formulario = document.getElementById("formulario");
+const campo = document.getElementById("texto");
+const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+const sintese = window.speechSynthesis;
+
+let ligacao = 0;      // muda ao encerrar ou reiniciar: o que era da anterior é ignorado
+let historico = [];
+let escuta = null;    // microfone aberto
+let ocupada = false;  // Riley está pensando ou falando
+let silencios = 0;
+let falaAtual = null; // guardar a fala evita que o Chrome a descarte antes do "onend"
+let contador;
+
+// As vozes em português deste navegador. O nome da escolhida é o nome de quem atende.
+const seletor = document.getElementById("voz");
+let vozes = [];
+let nome = "Atendente";
+
+// "Microsoft Francisca Online (Natural) - Portuguese (Brazil)" vira "Francisca".
+const nomeCurto = (voz) => voz.name.replace(/^Microsoft /, "").replace(/ Online| \(.*| - .*/g, "").trim();
+const idioma = (voz) => voz.lang.replace("_", "-");
+
+function usarVoz() {
+  const voz = vozes[seletor.selectedIndex];
+  nome = voz ? nomeCurto(voz) : "Atendente";
+  for (const item of document.querySelectorAll(".nome-voz")) item.textContent = nome;
+}
+
+function listarVozes() {
+  const escolhida = localStorage.getItem("voz");
+  vozes = (sintese ? sintese.getVoices() : [])
+    .filter((v) => idioma(v).startsWith("pt"))
+    // As do Brasil primeiro.
+    .sort((a, b) => (idioma(b) === "pt-BR") - (idioma(a) === "pt-BR") || a.name.localeCompare(b.name));
+  seletor.textContent = "";
+  for (const v of vozes) seletor.add(new Option(`${v.name} (${idioma(v)})`, v.voiceURI));
+  if (!vozes.length) seletor.add(new Option("Nenhuma voz em português encontrada", ""));
+  seletor.disabled = !vozes.length;
+  const salva = vozes.findIndex((v) => v.voiceURI === escolhida);
+  const natural = vozes.findIndex((v) => /Luciana|Francisca|Google/.test(v.name));
+  seletor.selectedIndex = Math.max(salva >= 0 ? salva : natural, 0);
+  usarVoz();
+}
+
+listarVozes();
+if (sintese) sintese.addEventListener("voiceschanged", listarVozes); // a lista pode chegar depois
+seletor.addEventListener("change", () => {
+  localStorage.setItem("voz", seletor.value);
+  usarVoz();
+});
+
+function mudarEstado(novo) {
+  estado = novo;
+  situacao.textContent = novo === "repouso" ? "" : " · " + novo;
+}
+
+const indicador = document.getElementById("pode-falar");
+const podeFalar = (sim) => indicador.classList.toggle("ativo", sim);
+
+function mostrar(classe, texto) {
+  const item = document.createElement("div");
+  item.className = classe;
+  item.textContent = texto; // textContent: o texto nunca é lido como HTML
+  conversa.appendChild(item);
+  conversa.scrollTop = conversa.scrollHeight;
+  return item;
+}
+
+function zerarRelogio() {
+  const comeco = Date.now();
+  const escrever = () => {
+    const s = Math.floor((Date.now() - comeco) / 1000);
+    relogio.textContent = [Math.floor(s / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  };
+  clearInterval(contador);
+  contador = setInterval(escrever, 250);
+  escrever();
+}
+
+function falar(texto) {
+  if (!sintese) return Promise.resolve();
+  return new Promise((pronto) => {
+    const fala = new SpeechSynthesisUtterance(texto);
+    const voz = vozes[seletor.selectedIndex];
+    fala.voice = voz || null;
+    fala.lang = voz ? idioma(voz) : "pt-BR";
+    let limite;
+    const terminar = () => {
+      if (falaAtual !== fala) return;
+      falaAtual = null;
+      clearTimeout(limite);
+      pronto();
+    };
+    fala.onend = fala.onerror = terminar;
+    falaAtual = fala;
+    // Se o navegador não avisar o fim, a ligação não pode travar.
+    limite = setTimeout(() => { terminar(); sintese.cancel(); }, 5000 + texto.length * 150);
+    sintese.speak(fala);
+  });
+}
+
+async function dizer(item, texto) {
+  const minha = ligacao;
+  item.textContent = texto;
+  conversa.scrollTop = conversa.scrollHeight;
+  mudarEstado("falando");
+  await falar(texto);
+  if (minha !== ligacao) return;
+  ocupada = false;
+  ouvir();
+}
+
+function semMicrofone(aviso) {
+  mostrar("erro", aviso);
+  formulario.hidden = false;
+  mudarEstado("repouso");
+}
+
+function fecharMicrofone() {
+  const sessao = escuta;
+  escuta = null; // os avisos desta escuta passam a ser ignorados
+  podeFalar(false);
+  if (sessao) sessao.abort();
+}
+
+function ouvir() {
+  if (escuta || ocupada) return;
+  if (!Reconhecimento) return semMicrofone("Este navegador não reconhece fala. Use o Chrome ou escreva.");
+  const sessao = new Reconhecimento();
+  sessao.lang = "pt-BR";
+  sessao.interimResults = true;
+  let balao = null;
+
+  sessao.onresult = (evento) => {
+    if (escuta !== sessao) return;
+    const trechos = Array.from(evento.results);
+    const texto = trechos.map((t) => t[0].transcript).join("").trim();
+    if (!texto) return;
+    balao = balao || mostrar("user", "");
+    balao.textContent = texto; // aparece enquanto a pessoa fala
+    if (trechos.every((t) => t.isFinal)) {
+      fecharMicrofone();
+      enviar(texto, balao);
+    }
+  };
+  sessao.onerror = (evento) => {
+    if (escuta !== sessao || evento.error === "no-speech") return; // o silêncio é tratado no onend
+    escuta = null;
+    podeFalar(false);
+    if (balao) balao.remove();
+    semMicrofone(evento.error === "not-allowed"
+      ? "O microfone está bloqueado. Libere o acesso no navegador ou escreva."
+      : "Não consegui usar o microfone. Toque na aura para tentar de novo ou escreva.");
+  };
+  sessao.onend = () => {
+    if (escuta !== sessao) return;
+    escuta = null;
+    podeFalar(false);
+    if (balao) balao.remove();
+    mudarEstado("repouso");
+    // Reabre sozinho, como numa ligação, mas desiste depois de 3 silêncios.
+    if (++silencios < 3) ouvir();
+    else mostrar("erro", "Não ouvi nada. Toque na aura para falar.");
+  };
+
+  // O navegador demora um pouco para abrir o microfone: só avisa quando o áudio começa.
+  sessao.onaudiostart = () => {
+    if (escuta !== sessao) return;
+    mudarEstado("ouvindo");
+    podeFalar(true);
+  };
+
+  escuta = sessao;
+  mudarEstado("repouso");
+  sessao.start();
+}
+
+async function enviar(texto, balao) {
+  const minha = ligacao;
+  if (!balao) mostrar("user", texto);
+  ocupada = true;
+  silencios = 0;
+  historico.push({ role: "user", content: texto });
+  const espera = mostrar("assistant", "…");
+  mudarEstado("pensando");
+
+  try {
+    const r = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Nome": encodeURIComponent(nome) },
+      body: JSON.stringify({ historico: historico.slice(-20) }),
+    });
+    const dados = await r.json();
+    if (!r.ok) throw new Error(dados.erro);
+    if (minha !== ligacao) return;
+    historico.push({ role: "assistant", content: dados.resposta });
+    await dizer(espera, dados.resposta);
+  } catch (erro) {
+    if (minha !== ligacao) return;
+    historico.pop();
+    espera.className = "erro";
+    espera.textContent = erro instanceof TypeError || erro.name === "SyntaxError"
+      ? "Sem conexão com o servidor. Abra pelo servidor_riley.py."
+      : erro.message;
+    ocupada = false;
+    mudarEstado("repouso"); // não reabre sozinho: toque na aura para tentar de novo
+  }
+}
+
+function desligar() {
+  ligacao++;
+  fecharMicrofone();
+  falaAtual = null;
+  if (sintese) sintese.cancel();
+  clearInterval(contador);
+  mudarEstado("repouso");
+}
+
+function comecar() {
+  desligar();
+  const saudacao = `Você ligou para a Juniper Health, aqui é ${nome}. Em que posso ajudar hoje?`;
+  historico = [{ role: "assistant", content: saudacao }];
+  conversa.textContent = "";
+  campo.value = "";
+  formulario.hidden = true;
+  silencios = 0;
+  ocupada = true;
+  zerarRelogio();
+  dizer(mostrar("assistant", ""), saudacao);
+}
+
+function mostrarChamada(aberta) {
+  inicio.hidden = aberta;
+  chamada.hidden = !aberta;
+  if (aberta) comecar();
+  else desligar();
+  document.getElementById(aberta ? "encerrar" : "ligar").focus();
+}
+
+document.getElementById("ligar").addEventListener("click", () => mostrarChamada(true));
+document.getElementById("encerrar").addEventListener("click", () => mostrarChamada(false));
+document.getElementById("reiniciar").addEventListener("click", comecar);
+document.getElementById("falar").addEventListener("click", () => { silencios = 0; ouvir(); });
+formulario.addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  const texto = campo.value.trim();
+  if (!texto || ocupada) return;
+  fecharMicrofone();
+  campo.value = "";
+  enviar(texto);
+});
+window.addEventListener("pagehide", desligar);
+
+// "Receber uma ligação": o número não é guardado nem enviado.
+const telefone = document.getElementById("telefone");
+const avisoTelefone = document.getElementById("aviso-telefone");
+
+function mostrarTelefone(aberta) {
+  inicio.hidden = aberta;
+  telefone.hidden = !aberta;
+  document.getElementById("form-telefone").reset();
+  avisoTelefone.textContent = "";
+  document.getElementById(aberta ? "numero" : "receber").focus();
+}
+
+document.getElementById("receber").addEventListener("click", () => mostrarTelefone(true));
+document.getElementById("fechar-telefone").addEventListener("click", () => mostrarTelefone(false));
+document.getElementById("form-telefone").addEventListener("submit", (evento) => {
+  evento.preventDefault();
+  avisoTelefone.textContent = "Demonstração: nenhum SMS foi enviado. O envio ainda não está disponível.";
+});
+</script>
+</body>
+</html>
