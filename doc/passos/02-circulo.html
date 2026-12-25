@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passo 2: anel parado</title>
+<style>
+  body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #000;
+  }
+  canvas {
+    width: 400px;
+    height: 400px;
+  }
+</style>
+</head>
+<body>
+<canvas id="aura" width="400" height="400"></canvas>
+
+<!-- Vertex shader: só posiciona os 4 cantos do retângulo. -->
+<script id="vertex" type="x-shader/x-vertex">
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+</script>
+
+<!-- Fragment shader: roda uma vez para cada pixel e decide a cor dele. -->
+<script id="fragment" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 iResolution;
+uniform vec3 uColor;
+uniform float uScale;
+
+void main() {
+  vec2 pos = gl_FragCoord.xy / iResolution.xy - 0.5;  // (0,0) no centro
+  float d = abs(length(pos) - uScale);                // distância até o anel
+  float ds = smoothstep(0.0, 0.02, d);                // 0 em cima do anel, 1 longe
+  gl_FragColor = vec4((1.0 - ds) * uColor, 1.0);
+}
+</script>
+
+<script>
+const canvas = document.getElementById("aura");
+const gl = canvas.getContext("webgl");
+
+function compilar(tipo, id) {
+  const shader = gl.createShader(tipo);
+  gl.shaderSource(shader, document.getElementById(id).textContent);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.error("Erro no shader " + id + ": " + gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+const programa = gl.createProgram();
+gl.attachShader(programa, compilar(gl.VERTEX_SHADER, "vertex"));
+gl.attachShader(programa, compilar(gl.FRAGMENT_SHADER, "fragment"));
+gl.linkProgram(programa);
+if (!gl.getProgramParameter(programa, gl.LINK_STATUS)) {
+  console.error("Erro ao ligar o programa: " + gl.getProgramInfoLog(programa));
+}
+gl.useProgram(programa);
+
+// Os 4 cantos: dois triângulos que cobrem o canvas inteiro.
+const cantos = new Float32Array([1, 1, -1, 1, 1, -1, -1, -1]);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, cantos, gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(programa, "aPos");
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+gl.viewport(0, 0, canvas.width, canvas.height);
+
+const uniform = (nome) => gl.getUniformLocation(programa, nome);
+gl.uniform2f(uniform("iResolution"), canvas.width, canvas.height);
+gl.uniform3f(uniform("uColor"), 0x1f / 255, 0xd5 / 255, 0xf9 / 255); // #1FD5F9
+gl.uniform1f(uniform("uScale"), 0.22); // raio do círculo
+gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+</script>
+</body>
+</html>

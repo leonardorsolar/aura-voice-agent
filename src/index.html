@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura</title>
+<style>
+  body {
+    margin: 0;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #fff;
+  }
+  canvas {
+    width: 176px;
+    height: 176px;
+    /* Máscara redonda: apaga as bordas do quadrado. */
+    -webkit-mask-image: radial-gradient(circle, black 50%, transparent 70%);
+    mask-image: radial-gradient(circle, black 50%, transparent 70%);
+  }
+</style>
+</head>
+<body>
+<canvas id="aura" width="176" height="176"></canvas>
+
+<!-- Vertex shader: só posiciona os 4 cantos do retângulo. -->
+<script id="vertex" type="x-shader/x-vertex">
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+</script>
+
+<!-- Fragment shader: roda uma vez para cada pixel e decide a cor dele. -->
+<script id="fragment" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 iResolution;
+uniform vec3 uColor;
+uniform float uScale;
+uniform float uPhase;
+uniform float uAmplitude;
+uniform float uFrequency;
+uniform float uVariance;
+
+// Entorta a posição com 4 camadas de seno. "it" desloca as ondas (cada cópia usa um valor).
+vec2 turb(vec2 pos, float it) {
+  mat2 rotation = mat2(0.6, -0.25, 0.25, 0.9);
+  mat2 layerRotation = mat2(0.6, -0.8, 0.8, 0.6);
+  float frequency = mix(2.0, 15.0, uFrequency);
+  float amplitude = uAmplitude;
+  float animTime = uPhase * 0.05;
+
+  for (int i = 0; i < 4; i++) {
+    vec2 wave = sin(frequency * (pos * rotation) + float(i) * animTime + it);
+    pos += (amplitude / frequency) * rotation[0] * wave;
+    rotation *= layerRotation;                              // gira a próxima camada
+    amplitude *= mix(1.0, max(wave.x, wave.y), uVariance);  // varia a força
+    frequency *= 1.4;                                       // mais detalhe
+  }
+  return pos;
+}
+
+const float TAU = 6.283185;
+const float ITERATIONS = 36.0;
+uniform float uBlur;
+uniform float uSmoothing;
+uniform float uSpacing;
+uniform float uColorShift;
+uniform float uMix;
+
+// Ruído mínimo, para o degradê não formar faixas.
+vec2 randFibo(vec2 p) {
+  p = fract(p * vec2(443.897, 441.423));
+  p += dot(p, p.yx + 19.19);
+  return fract((p.xx + p.yx) * p.xy);
+}
+
+vec3 rgb2hsv(vec3 c) {
+  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+  float d = q.x - min(q.w, q.y);
+  float e = 1.0e-10;
+  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+}
+
+vec3 hsv2rgb(vec3 c) {
+  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+// Desenha o anel 36 vezes e devolve a média (um valor negativo: quanto de cor há no pixel).
+vec3 camadas(vec2 pos) {
+  vec3 pp = vec3(0.0);
+  vec2 prevPos = turb(pos, -1.0 / ITERATIONS);
+  float spacing = mix(1.0, TAU, uSpacing);
+
+  for (float i = 1.0; i < ITERATIONS + 1.0; i++) {
+    float iter = i / ITERATIONS;
+    vec2 st = turb(pos, iter * spacing);
+    float d = abs(length(st) - uScale);
+
+    // Se a cópia andou muito desde a anterior, desfoca mais.
+    float pd = distance(st, prevPos);
+    prevPos = st;
+    float dynamicBlur = exp2(pd * 2.0 * 1.4426950408889634) - 1.0;
+    float ds = smoothstep(0.0, uBlur * 0.05 + max(dynamicBlur * uSmoothing, 0.001), d);
+
+    // Muda um pouco o tom a cada camada.
+    vec3 hsv = rgb2hsv(uColor);
+    hsv.x = fract(hsv.x + (1.0 - iter) * uColorShift * 0.3);
+
+    pp += (ds - 1.0) * hsv2rgb(hsv);
+  }
+  return pp / ITERATIONS;
+}
+
+void main() {
+  vec2 pos = gl_FragCoord.xy / iResolution.xy - 0.5;
+  vec3 color = -camadas(pos);
+  color += (randFibo(gl_FragCoord.xy).x - 0.5) / 255.0;
+
+  // Comprime só o brilho, para não mudar o tom.
+  float brightness = length(color);
+  vec3 direction = brightness > 0.0 ? color / brightness : color;
+  float mapped = (brightness * 2.0) / (1.0 + brightness * 2.0);
+  color = direction * mapped;
+
+  // Mais saturação, porque o branco por trás desbota a cor.
+  float gray = dot(color, vec3(0.2, 0.5, 0.1));
+  color = clamp(mix(vec3(gray), color, 3.0), 0.0, 1.0);
+
+  float alpha = mapped * 1.5;                              // transparência
+  float fade = mix(0.5, 1.0, smoothstep(0.5, 1.0, uMix));  // uMix < 1 clareia a aura
+  gl_FragColor = vec4(color * fade, alpha * fade);
+}
+</script>
+
+<script>
+const canvas = document.getElementById("aura");
+const gl = canvas.getContext("webgl");
+
+function compilar(tipo, id) {
+  const shader = gl.createShader(tipo);
+  gl.shaderSource(shader, document.getElementById(id).textContent);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    console.error("Erro no shader " + id + ": " + gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+const programa = gl.createProgram();
+gl.attachShader(programa, compilar(gl.VERTEX_SHADER, "vertex"));
+gl.attachShader(programa, compilar(gl.FRAGMENT_SHADER, "fragment"));
+gl.linkProgram(programa);
+if (!gl.getProgramParameter(programa, gl.LINK_STATUS)) {
+  console.error("Erro ao ligar o programa: " + gl.getProgramInfoLog(programa));
+}
+gl.useProgram(programa);
+
+// Os 4 cantos: dois triângulos que cobrem o canvas inteiro.
+const cantos = new Float32Array([1, 1, -1, 1, 1, -1, -1, -1]);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, cantos, gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(programa, "aPos");
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+gl.viewport(0, 0, canvas.width, canvas.height);
+
+const uniform = (nome) => gl.getUniformLocation(programa, nome);
+// Desenha com até 2 pixels reais por pixel de CSS.
+const TAMANHO = 176;
+const densidade = Math.min(window.devicePixelRatio || 1, 2);
+canvas.width = canvas.height = Math.round(TAMANHO * densidade);
+gl.viewport(0, 0, canvas.width, canvas.height);
+
+gl.uniform2f(uniform("iResolution"), canvas.width, canvas.height);
+gl.uniform3f(uniform("uColor"), 0x1f / 255, 0xd5 / 255, 0xf9 / 255); // #1FD5F9
+gl.uniform1f(uniform("uScale"), 0.22); // raio do círculo
+
+gl.uniform1f(uniform("uAmplitude"), 0.9); // força da deformação
+gl.uniform1f(uniform("uFrequency"), 0.4); // quantidade de ondas
+gl.uniform1f(uniform("uVariance"), 0.1);  // irregularidade
+
+gl.uniform1f(uniform("uBlur"), 0.2);         // suavidade da borda
+gl.uniform1f(uniform("uSmoothing"), 1.0);    // desfoque onde a forma se move muito
+gl.uniform1f(uniform("uSpacing"), 0.5);      // diferença entre as camadas
+gl.uniform1f(uniform("uColorShift"), 0.05);  // variação de tom
+
+const menosMovimento = window.matchMedia("(prefers-reduced-motion: reduce)");
+const uPhase = uniform("uPhase");
+const uMix = uniform("uMix");
+
+const VELOCIDADE = 8;
+let fase = 0;
+let tempo = 0;
+let antes = performance.now();
+
+// Vai de 0 a 1 em "ida" segundos e volta, com entrada e saída suaves.
+const vaiEVolta = (t, ida) => (1 - Math.cos((Math.PI * t) / ida)) / 2;
+
+function quadro(agora) {
+  const dt = Math.min((agora - antes) / 1000, 0.1); // limite: aba em segundo plano
+  antes = agora;
+  tempo += dt;
+  const calmo = menosMovimento.matches;
+
+  fase += VELOCIDADE * (calmo ? 0.05 : 1) * dt;
+
+  // Respiração do brilho: 0,9 a 1,6 em 2,4 s (calmo: faixa menor e 4x mais lento).
+  const brilho = calmo
+    ? 1.145 + 0.21 * vaiEVolta(tempo, 9.6)
+    : 0.9 + 0.7 * vaiEVolta(tempo, 2.4);
+
+  // Respiração do tamanho: 1 a 1,05 e de volta em 3,2 s.
+  const escala = calmo ? 1 : 1 + 0.05 * vaiEVolta(tempo, 1.6);
+  canvas.style.transform = `scale(${escala})`;
+
+  gl.uniform1f(uPhase, fase);
+  gl.uniform1f(uMix, brilho);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+</script>
+</body>
+</html>
