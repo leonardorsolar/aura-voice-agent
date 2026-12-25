@@ -21,7 +21,9 @@
     -webkit-mask-image: radial-gradient(circle, black 50%, transparent 70%);
     mask-image: radial-gradient(circle, black 50%, transparent 70%);
   }
-  canvas { flex-shrink: 0; margin-top: 16px; }
+  canvas { display: block; }
+  /* Novo no passo 11: a aura é o botão do microfone. */
+  #microfone { flex-shrink: 0; margin-top: 16px; padding: 0; background: none; border-radius: 50%; cursor: pointer; }
   #mensagens {
     flex: 1;
     width: min(600px, 100% - 32px);
@@ -42,7 +44,9 @@
 </style>
 </head>
 <body>
-<canvas id="aura" width="176" height="176"></canvas>
+<button type="button" id="microfone" aria-label="Falar pelo microfone" title="Toque para falar">
+  <canvas id="aura" width="176" height="176"></canvas>
+</button>
 
 <!-- Novo no passo 8: a conversa. -->
 <div id="mensagens" aria-live="polite"></div>
@@ -233,6 +237,8 @@ const ESTADOS = {
   repouso:  { velocidade: 8,  escala: 0.22, amplitude: 0.9,  frequencia: 0.4,  brilhoMin: 0.9, brilhoMax: 1.6, ida: 2.4,  respiro: 0.05 },
   pensando: { velocidade: 30, escala: 0.30, amplitude: 0.5,  frequencia: 1.0,  brilhoMin: 0.5, brilhoMax: 2.5, ida: 0.35, respiro: 0 },
   falando:  { velocidade: 70, escala: 0.30, amplitude: 0.75, frequencia: 1.25, brilhoMin: 1.5, brilhoMax: 1.5, ida: 1.0,  respiro: 0 },
+  // Novo no passo 11: microfone aberto.
+  ouvindo:  { velocidade: 20, escala: 0.30, amplitude: 1.0,  frequencia: 0.7,  brilhoMin: 1.5, brilhoMax: 2.0, ida: 0.6,  respiro: 0 },
 };
 
 let estado = "repouso";
@@ -439,10 +445,79 @@ async function enviar(texto) {
   }
 }
 
+// Novo no passo 11: o reconhecimento de fala do próprio navegador.
+const AVISOS_DO_MICROFONE = {
+  "no-speech": "Não ouvi nada. Toque na aura e tente de novo.",
+  "not-allowed": "O microfone está bloqueado. Libere o acesso nas permissões do navegador.",
+  "service-not-allowed": "Este navegador não permitiu o reconhecimento de fala.",
+  "audio-capture": "Não encontrei um microfone.",
+  "network": "O reconhecimento de fala precisa de internet.",
+};
+let ouvido = null; // a escuta em andamento (null = microfone fechado)
+let rascunho = ""; // o que estava digitado antes de abrir o microfone
+
+function fecharMicrofone() {
+  if (!ouvido) return;
+  const sessao = ouvido;
+  ouvido = null; // a partir daqui os avisos desta escuta são ignorados
+  sessao.abort();
+  mudarEstado("repouso");
+}
+
+function ouvir() {
+  const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Reconhecimento) {
+    mostrar("erro", "Este navegador não reconhece fala. Use o Chrome ou digite.");
+    return;
+  }
+  rascunho = campo.value;
+  const sessao = new Reconhecimento();
+  sessao.lang = "pt-BR";
+  sessao.interimResults = true; // mostra o texto enquanto você fala
+  let ouviu = false;
+
+  sessao.onstart = () => {
+    if (ouvido === sessao) mudarEstado("ouvindo");
+  };
+  sessao.onresult = (evento) => {
+    if (ouvido !== sessao) return;
+    const trechos = Array.from(evento.results);
+    campo.value = trechos.map((t) => t[0].transcript).join("").trimStart();
+    ouviu = campo.value !== "";
+    // Frase terminada: envia como se fosse digitada.
+    if (ouviu && trechos.every((t) => t.isFinal)) formulario.requestSubmit();
+  };
+  sessao.onerror = (evento) => {
+    if (ouvido !== sessao) return;
+    ouvido = null;
+    campo.value = rascunho;
+    mudarEstado("repouso");
+    mostrar("erro", AVISOS_DO_MICROFONE[evento.error] || "Não consegui usar o microfone.");
+  };
+  sessao.onend = () => {
+    if (ouvido !== sessao) return; // já enviou, desistiu ou deu erro
+    ouvido = null;
+    mudarEstado("repouso");
+    if (!ouviu) mostrar("erro", AVISOS_DO_MICROFONE["no-speech"]);
+  };
+
+  ouvido = sessao;
+  sessao.start();
+}
+
+document.getElementById("microfone").addEventListener("click", () => {
+  if (botao.disabled) return; // pensando ou falando: não ouve a própria voz
+  if (!ouvido) return ouvir();
+  campo.value = rascunho; // segundo toque: desiste sem enviar
+  fecharMicrofone();
+});
+window.addEventListener("pagehide", fecharMicrofone);
+
 formulario.addEventListener("submit", (evento) => {
   evento.preventDefault();
   const texto = campo.value.trim();
   if (!texto || botao.disabled) return;
+  fecharMicrofone(); // nunca fica aberto enquanto ela responde
   campo.value = "";
   enviar(texto);
 });

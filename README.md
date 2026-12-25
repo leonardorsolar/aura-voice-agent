@@ -1,11 +1,12 @@
 # aura-voice-agent
 
 A aura de um agente de voz, recriada em HTML, JavaScript e WebGL puros, em passos, para entender
-como funciona. [src/index.html](src/index.html) tem sempre o último passo concluído (hoje, o 10).
+como funciona. [src/index.html](src/index.html) tem sempre o último passo concluído (hoje, o 11).
 
 A aura (passos 1 a 7) é só o visual. A partir do passo 8 há conversa por texto com uma LLM, que
 precisa de um servidor local. No passo 10 a resposta também é lida em voz alta, com a voz do próprio
-navegador e do sistema (sem chave extra e sem custo de áudio). O microfone fica para o passo 11.
+navegador e do sistema (sem chave extra e sem custo de áudio). No passo 11 dá para falar em vez
+de digitar: toque na aura e o navegador transforma a sua fala em texto.
 
 | Pasta | O que tem |
 |---|---|
@@ -15,6 +16,7 @@ navegador e do sistema (sem chave extra e sem custo de áudio). O microfone fica
 | [doc/02-plano_conversa.md](doc/02-plano_conversa.md) | O plano dos passos 8 a 11 |
 | [doc/03-plano_passo9.md](doc/03-plano_passo9.md) | Como a aura reage à conversa |
 | [doc/04-plano_passo10.md](doc/04-plano_passo10.md) | Como ela fala |
+| [doc/05-plano_passo11.md](doc/05-plano_passo11.md) | Como ela ouve |
 
 ## Como ligar o servidor
 
@@ -63,12 +65,18 @@ ligue de novo.
 | Recarregue a página e pergunte de novo | ela não sabe mais |
 | Envie uma mensagem, com o som ligado | ela pisca (pensando), responde em voz alta com a aura pulsando e volta à calma |
 | Clique em "Som ligado" e envie outra | o botão vira "Som desligado" e só o texto aparece |
+| Toque na aura, permita o microfone e faça uma pergunta | o texto aparece, é enviado na pausa e ela responde |
+| Toque na aura duas vezes | o microfone abre e fecha, sem enviar |
+| Toque na aura enquanto ela fala | nada muda |
 | Desligue o servidor e envie algo | aparece "Sem conexão com o servidor" |
 
 A voz muda de um computador para outro. A página prefere as vozes Luciana, Francisca ou Google em
 português do Brasil e, se não houver, usa a primeira em `pt-BR`. O pulso da aura é simulado: o
 navegador não informa o volume da voz. Ainda não há botão para interromper a fala, mas silenciar a
 corta.
+
+O microfone funciona melhor no Chrome, que envia o áudio ao Google para virar texto e precisa de
+internet. O Firefox não reconhece fala. Uma pausa longa no meio da frase encerra a escuta.
 
 ## Se der erro
 
@@ -80,6 +88,8 @@ corta.
 | OpenAI com 429 | sem crédito na conta ou pedidos demais |
 | `Address already in use` | já há um programa na porta 8000, talvez o próprio servidor em outro terminal |
 | Sem som | o botão está em "Som desligado", o volume está baixo ou o sistema não tem voz em português |
+| "O microfone está bloqueado" | o acesso foi negado; libere nas permissões do site no navegador |
+| "Este navegador não reconhece fala" | use o Chrome, ou digite |
 | Página não encontrada | o servidor foi ligado com `doc/passos` e o endereço não tem o nome do passo |
 
 O documento do plano cita arquivos `frontend/` do projeto de origem, que não fazem parte deste
