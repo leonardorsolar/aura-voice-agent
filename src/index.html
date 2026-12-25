@@ -38,6 +38,7 @@
   input { flex: 1; font: inherit; padding: 10px 16px; border: 1px solid #ccc; border-radius: 24px; }
   button { font: inherit; padding: 10px 20px; border: 0; border-radius: 24px; background: #111; color: #fff; }
   button:disabled { opacity: 0.4; }
+  #som { background: #f2f2f2; color: #111; }
 </style>
 </head>
 <body>
@@ -48,6 +49,8 @@
 <form id="formulario">
   <input id="texto" placeholder="Escreva sua mensagem" autocomplete="off" maxlength="2000" required>
   <button id="enviar">Enviar</button>
+  <!-- Novo no passo 10: liga e desliga a voz. -->
+  <button type="button" id="som">Som ligado</button>
 </form>
 
 <!-- Vertex shader: só posiciona os 4 cantos do retângulo. -->
@@ -241,6 +244,10 @@ let pulso = 0;  // avança 1 a cada "ida" do brilho
 let tempo = 0;
 let antes = performance.now();
 
+// Novo no passo 10: a voz avisa quando começa e quando para de tocar.
+let vozTocando = false;
+let pesoPulso = 0; // 0 = sem pulso, 1 = pulso inteiro (entra e sai suave)
+
 // Vai de 0 a 1 em "ida" segundos e volta, com entrada e saída suaves.
 const vaiEVolta = (t, ida) => (1 - Math.cos((Math.PI * t) / ida)) / 2;
 
@@ -267,8 +274,14 @@ function quadro(agora) {
   const escalaCanvas = calmo ? 1 : 1 + atual.respiro * vaiEVolta(tempo, 1.6);
   canvas.style.transform = `scale(${escalaCanvas})`;
 
+  // Pulso simulado: o navegador não informa o volume da voz.
+  // Duas ondas somadas, entre 0.24 e 0.34, para não parecer um relógio.
+  pesoPulso += ((vozTocando && !calmo ? 1 : 0) - pesoPulso) * (1 - Math.exp(-dt / 0.1));
+  const pulsoVoz = 0.29 + 0.03 * Math.sin(tempo * 11) + 0.02 * Math.sin(tempo * 17.3);
+  const escala = atual.escala + (pulsoVoz - atual.escala) * pesoPulso;
+
   // Agora escala, amplitude e frequência também são enviadas a cada quadro.
-  gl.uniform1f(uScale, atual.escala);
+  gl.uniform1f(uScale, escala);
   gl.uniform1f(uAmplitude, atual.amplitude);
   gl.uniform1f(uFrequency, atual.frequencia);
   gl.uniform1f(uPhase, fase);
@@ -311,6 +324,90 @@ async function escrever(item, texto) {
   }
 }
 
+// Novo no passo 10: a voz do próprio navegador (sem chave e sem custo).
+const sintese = window.speechSynthesis; // undefined se o navegador não tiver voz
+const botaoSom = document.getElementById("som");
+let somLigado = true;
+let falaAtual = null; // guardar a fala evita que o Chrome a descarte antes do "onend"
+
+if (sintese) {
+  sintese.getVoices(); // pede a lista cedo: ela pode demorar a carregar
+  sintese.cancel();    // cala o que sobrou de antes de recarregar a página
+  window.addEventListener("pagehide", () => sintese.cancel());
+} else {
+  botaoSom.hidden = true;
+}
+
+botaoSom.addEventListener("click", () => {
+  somLigado = !somLigado;
+  botaoSom.textContent = somLigado ? "Som ligado" : "Som desligado";
+  if (!somLigado) sintese.cancel();
+});
+
+// A voz em português do Brasil. No macOS as primeiras da lista são vozes
+// caricatas, então as mais naturais têm preferência.
+function escolherVoz() {
+  const vozes = sintese.getVoices().filter((v) => v.lang.replace("_", "-") === "pt-BR");
+  return vozes.find((v) => /Luciana|Francisca|Google/.test(v.name)) || vozes[0];
+}
+
+async function esperarVoz() {
+  if (!sintese.getVoices().length) {
+    await Promise.race([
+      new Promise((pronto) => sintese.addEventListener("voiceschanged", pronto, { once: true })),
+      pausar(1000),
+    ]);
+  }
+  return escolherVoz();
+}
+
+// Fala o texto. A promessa termina quando a voz termina (ou falha).
+function falar(texto, voz) {
+  return new Promise((pronto) => {
+    const fala = new SpeechSynthesisUtterance(texto);
+    fala.voice = voz;
+    fala.lang = "pt-BR";
+
+    let limite;
+    const terminar = (proximoEstado) => {
+      if (falaAtual !== fala) return; // já terminou
+      falaAtual = null;
+      clearTimeout(limite);
+      vozTocando = false;
+      mudarEstado(proximoEstado);
+      pronto();
+    };
+    // Às vezes o navegador não avisa nada: sem estes limites o botão ficaria travado.
+    const desistir = (proximoEstado) => {
+      terminar(proximoEstado);
+      sintese.cancel();
+    };
+
+    fala.onstart = () => {
+      clearTimeout(limite);
+      limite = setTimeout(desistir, 5000 + texto.length * 150, "repouso");
+      vozTocando = true;
+      mudarEstado("falando");
+    };
+    fala.onend = () => terminar("repouso");
+    fala.onerror = () => terminar("repouso");
+
+    falaAtual = fala;
+    limite = setTimeout(desistir, 3000, "falando"); // a voz não começou: segue como no passo 9
+    sintese.speak(fala);
+  });
+}
+
+// Escreve e fala ao mesmo tempo. Sem voz ou sem som, funciona como no passo 9.
+async function responder(item, texto) {
+  const voz = sintese && somLigado ? await esperarVoz() : null;
+  if (!voz || !somLigado) {
+    mudarEstado("falando");
+    return escrever(item, texto);
+  }
+  await Promise.all([escrever(item, texto), falar(texto, voz)]);
+}
+
 async function enviar(texto) {
   historico.push({ role: "user", content: texto });
   mostrar("user", texto);
@@ -327,8 +424,7 @@ async function enviar(texto) {
     const dados = await r.json();
     if (!r.ok) throw new Error(dados.erro);
     historico.push({ role: "assistant", content: dados.resposta });
-    mudarEstado("falando");
-    await escrever(espera, dados.resposta);
+    await responder(espera, dados.resposta);
   } catch (erro) {
     historico.pop(); // a mensagem não foi respondida: sai do histórico
     espera.className = "erro";

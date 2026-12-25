@@ -1,10 +1,11 @@
 # aura-voice-agent
 
 A aura de um agente de voz, recriada em HTML, JavaScript e WebGL puros, em passos, para entender
-como funciona. [src/index.html](src/index.html) tem sempre o último passo concluído (hoje, o 9).
+como funciona. [src/index.html](src/index.html) tem sempre o último passo concluído (hoje, o 10).
 
 A aura (passos 1 a 7) é só o visual. A partir do passo 8 há conversa por texto com uma LLM, que
-precisa de um servidor local.
+precisa de um servidor local. No passo 10 a resposta também é lida em voz alta, com a voz do próprio
+navegador e do sistema (sem chave extra e sem custo de áudio). O microfone fica para o passo 11.
 
 | Pasta | O que tem |
 |---|---|
@@ -13,6 +14,7 @@ precisa de um servidor local.
 | [doc/01-plano_aura.md](doc/01-plano_aura.md) | A explicação dos passos 1 a 7 |
 | [doc/02-plano_conversa.md](doc/02-plano_conversa.md) | O plano dos passos 8 a 11 |
 | [doc/03-plano_passo9.md](doc/03-plano_passo9.md) | Como a aura reage à conversa |
+| [doc/04-plano_passo10.md](doc/04-plano_passo10.md) | Como ela fala |
 
 ## Como ligar o servidor
 
@@ -59,8 +61,14 @@ ligue de novo.
 | Escreva "Meu nome é Ana" | ela responde em até duas frases |
 | Pergunte "Qual é o meu nome?" | ela responde "Ana" (o histórico funciona) |
 | Recarregue a página e pergunte de novo | ela não sabe mais |
-| Envie uma mensagem e olhe a aura | ela pisca (pensando), acelera enquanto escreve e volta à calma |
+| Envie uma mensagem, com o som ligado | ela pisca (pensando), responde em voz alta com a aura pulsando e volta à calma |
+| Clique em "Som ligado" e envie outra | o botão vira "Som desligado" e só o texto aparece |
 | Desligue o servidor e envie algo | aparece "Sem conexão com o servidor" |
+
+A voz muda de um computador para outro. A página prefere as vozes Luciana, Francisca ou Google em
+português do Brasil e, se não houver, usa a primeira em `pt-BR`. O pulso da aura é simulado: o
+navegador não informa o volume da voz. Ainda não há botão para interromper a fala, mas silenciar a
+corta.
 
 ## Se der erro
 
@@ -71,6 +79,7 @@ ligue de novo.
 | OpenAI com 400 ou 404 | nome errado em `OPENAI_MODEL`; o terminal mostra o detalhe |
 | OpenAI com 429 | sem crédito na conta ou pedidos demais |
 | `Address already in use` | já há um programa na porta 8000, talvez o próprio servidor em outro terminal |
+| Sem som | o botão está em "Som desligado", o volume está baixo ou o sistema não tem voz em português |
 | Página não encontrada | o servidor foi ligado com `doc/passos` e o endereço não tem o nome do passo |
 
 O documento do plano cita arquivos `frontend/` do projeto de origem, que não fazem parte deste
