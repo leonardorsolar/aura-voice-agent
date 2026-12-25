@@ -1,7 +1,7 @@
 # aura-voice-agent
 
 A aura de um agente de voz, recriada em HTML, JavaScript e WebGL puros, em passos, para entender
-como funciona. [src/index.html](src/index.html) tem sempre o último passo concluído (hoje, o 8).
+como funciona. [src/index.html](src/index.html) tem sempre o último passo concluído (hoje, o 9).
 
 A aura (passos 1 a 7) é só o visual. A partir do passo 8 há conversa por texto com uma LLM, que
 precisa de um servidor local.
@@ -12,8 +12,9 @@ precisa de um servidor local.
 | [doc/passos](doc/passos) | A construção, um arquivo por passo |
 | [doc/01-plano_aura.md](doc/01-plano_aura.md) | A explicação dos passos 1 a 7 |
 | [doc/02-plano_conversa.md](doc/02-plano_conversa.md) | O plano dos passos 8 a 11 |
+| [doc/03-plano_passo9.md](doc/03-plano_passo9.md) | Como a aura reage à conversa |
 
-## Como ligar o servidor (passo 8)
+## Como ligar o servidor
 
 Você precisa do Python 3 e de uma chave da API da OpenAI (o uso é pago). Não há nada para instalar
 com `pip`.
@@ -51,13 +52,14 @@ http://localhost:8000/08-chat-texto.html.
 **5. Para desligar:** `Ctrl+C` no terminal. Depois de mudar o `.env` ou o `servidor.py`, desligue e
 ligue de novo.
 
-## Como testar o passo 8
+## Como testar
 
 | Faça | Deve acontecer |
 |---|---|
 | Escreva "Meu nome é Ana" | ela responde em até duas frases |
 | Pergunte "Qual é o meu nome?" | ela responde "Ana" (o histórico funciona) |
 | Recarregue a página e pergunte de novo | ela não sabe mais |
+| Envie uma mensagem e olhe a aura | ela pisca (pensando), acelera enquanto escreve e volta à calma |
 | Desligue o servidor e envie algo | aparece "Sem conexão com o servidor" |
 
 ## Se der erro

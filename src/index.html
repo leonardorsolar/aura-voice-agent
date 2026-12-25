@@ -219,9 +219,25 @@ gl.uniform1f(uniform("uColorShift"), 0.05);  // variação de tom
 const menosMovimento = window.matchMedia("(prefers-reduced-motion: reduce)");
 const uPhase = uniform("uPhase");
 const uMix = uniform("uMix");
+const uScale = uniform("uScale");
+const uAmplitude = uniform("uAmplitude");
+const uFrequency = uniform("uFrequency");
 
-const VELOCIDADE = 8;
+// Novo no passo 9: cada estado é só um conjunto de números para o mesmo shader.
+// brilhoMin/brilhoMax: faixa do pulso. ida: segundos para ir de um ao outro.
+// respiro: quanto o tamanho do canvas cresce e diminui.
+const ESTADOS = {
+  repouso:  { velocidade: 8,  escala: 0.22, amplitude: 0.9,  frequencia: 0.4,  brilhoMin: 0.9, brilhoMax: 1.6, ida: 2.4,  respiro: 0.05 },
+  pensando: { velocidade: 30, escala: 0.30, amplitude: 0.5,  frequencia: 1.0,  brilhoMin: 0.5, brilhoMax: 2.5, ida: 0.35, respiro: 0 },
+  falando:  { velocidade: 70, escala: 0.30, amplitude: 0.75, frequencia: 1.25, brilhoMin: 1.5, brilhoMax: 1.5, ida: 1.0,  respiro: 0 },
+};
+
+let estado = "repouso";
+const mudarEstado = (novo) => { estado = novo; }; // o chat chama esta função
+
+const atual = { ...ESTADOS.repouso }; // o que está na tela agora
 let fase = 0;
+let pulso = 0;  // avança 1 a cada "ida" do brilho
 let tempo = 0;
 let antes = performance.now();
 
@@ -233,18 +249,28 @@ function quadro(agora) {
   antes = agora;
   tempo += dt;
   const calmo = menosMovimento.matches;
+  const alvo = ESTADOS[estado];
 
-  fase += VELOCIDADE * (calmo ? 0.05 : 1) * dt;
+  // Transição suave: cada valor anda uma fração do caminho até o alvo.
+  const passo = 1 - Math.exp(-dt / 0.3);
+  for (const nome in atual) {
+    if (nome !== "ida") atual[nome] += (alvo[nome] - atual[nome]) * passo;
+  }
 
-  // Respiração do brilho: 0,9 a 1,6 em 2,4 s (calmo: faixa menor e 4x mais lento).
-  const brilho = calmo
-    ? 1.145 + 0.21 * vaiEVolta(tempo, 9.6)
-    : 0.9 + 0.7 * vaiEVolta(tempo, 2.4);
+  fase += atual.velocidade * (calmo ? 0.05 : 1) * dt;
+  pulso += dt / (alvo.ida * (calmo ? 4 : 1)); // acumulado, para não saltar na troca
 
-  // Respiração do tamanho: 1 a 1,05 e de volta em 3,2 s.
-  const escala = calmo ? 1 : 1 + 0.05 * vaiEVolta(tempo, 1.6);
-  canvas.style.transform = `scale(${escala})`;
+  const meio = (atual.brilhoMin + atual.brilhoMax) / 2;
+  const metade = ((atual.brilhoMax - atual.brilhoMin) / 2) * (calmo ? 0.3 : 1);
+  const brilho = meio - metade + 2 * metade * vaiEVolta(pulso, 1);
 
+  const escalaCanvas = calmo ? 1 : 1 + atual.respiro * vaiEVolta(tempo, 1.6);
+  canvas.style.transform = `scale(${escalaCanvas})`;
+
+  // Agora escala, amplitude e frequência também são enviadas a cada quadro.
+  gl.uniform1f(uScale, atual.escala);
+  gl.uniform1f(uAmplitude, atual.amplitude);
+  gl.uniform1f(uFrequency, atual.frequencia);
   gl.uniform1f(uPhase, fase);
   gl.uniform1f(uMix, brilho);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -254,7 +280,7 @@ requestAnimationFrame(quadro);
 </script>
 
 <script>
-// Novo no passo 8: conversa por texto. A aura acima continua igual.
+// Conversa por texto (passo 8). No passo 9 ela avisa a aura sobre o estado.
 const historico = []; // a "memória": vai inteira a cada mensagem
 const mensagens = document.getElementById("mensagens");
 const formulario = document.getElementById("formulario");
@@ -270,11 +296,27 @@ function mostrar(classe, texto) {
   return item;
 }
 
+// Novo no passo 9: escreve a resposta letra por letra (cerca de 30 ms cada).
+const pausar = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
+
+async function escrever(item, texto) {
+  if (menosMovimento.matches) {
+    item.textContent = texto;
+    return pausar(800);
+  }
+  for (let i = 1; i <= texto.length; i++) {
+    item.textContent = texto.slice(0, i);
+    mensagens.scrollTop = mensagens.scrollHeight;
+    await pausar(30);
+  }
+}
+
 async function enviar(texto) {
   historico.push({ role: "user", content: texto });
   mostrar("user", texto);
   const espera = mostrar("assistant", "…");
   botao.disabled = true;
+  mudarEstado("pensando");
 
   try {
     const r = await fetch("/chat", {
@@ -285,7 +327,8 @@ async function enviar(texto) {
     const dados = await r.json();
     if (!r.ok) throw new Error(dados.erro);
     historico.push({ role: "assistant", content: dados.resposta });
-    espera.textContent = dados.resposta;
+    mudarEstado("falando");
+    await escrever(espera, dados.resposta);
   } catch (erro) {
     historico.pop(); // a mensagem não foi respondida: sai do histórico
     espera.className = "erro";
@@ -293,6 +336,7 @@ async function enviar(texto) {
       ? "Sem conexão com o servidor. Ele está rodando?"
       : erro.message;
   } finally {
+    mudarEstado("repouso"); // também quando dá erro
     botao.disabled = false;
     mensagens.scrollTop = mensagens.scrollHeight;
     campo.focus();
