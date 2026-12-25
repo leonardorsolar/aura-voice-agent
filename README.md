@@ -99,4 +99,4 @@ repositório.
 
 O shader é uma adaptação do visualizador *Aura* dos componentes
 [Agents UI do LiveKit](https://github.com/livekit/components-js), a partir de um projeto de recepcionista
-por voz baseado no [guia do Lucas Albuquerque](https://lucasalbuquerque.me/primeiro-emprego-dev).
+por voz.
